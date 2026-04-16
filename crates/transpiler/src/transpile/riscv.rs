@@ -114,7 +114,7 @@ mod encoding_types {
     }
 }
 
-mod decode {
+pub mod decode {
     #[inline(always)]
     pub const fn set_bit(dst: &mut u32, bit: u32) {
         *dst |= 1u32 << bit;
@@ -275,13 +275,14 @@ pub mod instructions {
     pub(crate) const M_EXT_FUNCT7: u8 = 0b0000001;
 
     #[allow(non_camel_case_types)]
-    #[derive(Debug)]
+    #[derive(Debug, PartialEq, Eq)]
     pub enum InstructionName {
         ILLEGAL,
         LUI,
         AUIPC,
         JAL,
         JALR,
+        ECALL,
         ADDI,
         SLLI,
         SRLI,
@@ -347,7 +348,9 @@ pub mod instructions {
 
     impl Instruction {
         pub fn from_imm(name: InstructionName, rs1: u8, rs2: u8, rd: u8, imm: u32) -> Self {
-            Self { name, rs1, rs2, rd, imm }
+            let r = Self { name, rs1, rs2, rd, imm };
+            println!("parsed riscv {:?}", r);
+            r
         }
     }
 
@@ -411,6 +414,7 @@ pub fn decode(opcode: u32) -> Instruction {
         OPCODE_AUIPC => {
             // U format
             let imm = UTypeOpcode::imm(opcode);
+            println!("auipc decode 0x{:08x}, {}", imm, imm as i32);
 
             Instruction::from_imm(InstructionName::AUIPC, formal_rs1, formal_rs2, rd, imm)
         }
@@ -424,8 +428,10 @@ pub fn decode(opcode: u32) -> Instruction {
         OPCODE_JALR => {
             // I format
             let mut imm: u32 = ITypeOpcode::imm(opcode);
+            // println!("raw 0x{:08x}, {}", imm, imm as i32);
             // quasi sign extend
             sign_extend(&mut imm, 12);
+            // println!("0x{:08x}, {}", imm, imm as i32);
             Instruction::from_imm(InstructionName::JALR, formal_rs1, formal_rs2, rd, imm)
         }
         OPCODE_BRANCH => {
@@ -638,53 +644,45 @@ pub fn decode(opcode: u32) -> Instruction {
             }
         }
         OPCODE_SYSTEM => {
-            // various control instructions, we implement only a subset
-            const ZICSR_MASK: u8 = 0x3;
-            const ZIMOP_MASK: u8 = 0x4;
-            const ZIMOP_FUNCT3: u8 = 0b100;
-
-            // if funct3 & ZIMOP_MASK == ZIMOP_MASK {
-            let instr = if funct3 == ZIMOP_FUNCT3 {
-                const MOP_FUNCT7_TEST: u8 = 0b1000001u8;
-
-                if funct7 & MOP_FUNCT7_TEST == MOP_FUNCT7_TEST {
-                    let mop_number = ((funct7 & 0b110) >> 1) | ((funct7 & 0b100000) >> 5);
-                    Instruction::from_imm(InstructionName::ZIMOP, formal_rs1, formal_rs2, rd, mop_number as u32)
-                } else {
-                    panic!();
+            // System/privileged ops (I-type).
+            match funct3 {
+                0b000 => {
+                    let imm12 = ITypeOpcode::imm(opcode);
+                    match imm12 {
+                        0x000 => {
+                            // ECALL: rd=0, rs1=0, imm12=0
+                            if rd != 0 || formal_rs1 != 0 {
+                                panic!("Illegal ECALL encoding: rd={}, rs1={}", rd, formal_rs1);
+                            }
+                            Instruction::from_imm(InstructionName::ECALL, 0, 0, 0, 0)
+                        }
+                        0x001 => {
+                            // EBREAK: rd=0, rs1=0, imm12=1
+                            if rd != 0 || formal_rs1 != 0 {
+                                panic!("Illegal EBREAK encoding: rd={}, rs1={}", rd, formal_rs1);
+                            }
+                            Instruction::from_imm(InstructionName::ILLEGAL, 0, 0, 0, 0)
+                        }
+                        _ => {
+                            panic!("Unimplemented SYSTEM imm12=0x{:03x}", imm12);
+                        }
+                    }
+                }
+                0b001 => {
+                    let imm12 = ITypeOpcode::imm(opcode);
+                    // CSRRW into c00 is illegal and is emitted as a guard.
+                    if imm12 == 0xc00 {
+                        // CSR read/write to c0 is illegal
+                        Instruction::from_imm(InstructionName::ILLEGAL, 0, 0, 0, 0)
+                    } else {
+                        // CSR read/write aren't supported yet.
+                        panic!("Unimplemented SYSTEM funct3=0b001, imm12=0x{:03x}", imm12);
+                    }
+                }
+                _ => {
+                    panic!("Unknown SYSTEM funct3=0b{:03b}", funct3);
                 }
             }
-            else if funct3 & ZICSR_MASK != 0 {
-
-                let csr_number = ITypeOpcode::imm(opcode);
-                let mut rd_value = 0;
-                let mut delegation_type = 0u16;
-
-                // read
-                let instr = match csr_number {
-                    NON_DETERMINISM_CSR => {
-                        Instruction::from_imm(InstructionName::ZICSR_NON_DETERMINISM, formal_rs1, formal_rs2, rd, csr_number)
-                    }
-                    MARKER_CSR => {
-                        Instruction::from_imm(InstructionName::ZICSR_MARKER_CSR, formal_rs1, formal_rs2, rd, csr_number)
-                    }
-                    delegation_csr => {
-                        Instruction::from_imm(InstructionName::ZICSR_DELEGATION, formal_rs1, formal_rs2, rd, csr_number)
-                    }
-                };
-
-                if funct3 != 0b001 {
-                    // not CSRRW
-                    panic!("Unknown opcode 0x{:08x}", opcode);
-                }
-
-                instr
-
-            } else { 
-                panic!("Unknown system funct3 enc 0x{:08x}", funct3);
-            };
-
-            instr
         }
         _ => {
             panic!("Unknown opcode 0x{:08x}", opcode);

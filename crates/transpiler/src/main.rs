@@ -7,7 +7,7 @@ mod load;
 
 fn main() {
     let mut path = std::env::current_dir().unwrap();
-    path.push("sample_bins/app");
+    path.push("sample_bins/fibonacci");
 
     let ld = load::RiscvLoader::load(path).unwrap();
 

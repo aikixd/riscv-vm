@@ -5,7 +5,7 @@ use crate::transpile::riscv::instructions::Instruction as RiscvInstr;
 use crate::transpile::riscv::instructions::InstructionName as RiscvInstrName;
 
 #[repr(u8)]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum InstructionName {
     Illegal = 0, // Important
     Lui,
@@ -55,6 +55,7 @@ pub(crate) enum InstructionName {
     Sb,
     Sh,
     Sw,
+    ECall,
     Zimop,
     ZicsrDelegation,
     ZicsrMarkerCsr,
@@ -95,8 +96,8 @@ pub(crate) fn map(instr: &RiscvInstr) -> Instruction {
         RiscvInstrName::ILLEGAL => Instruction::new(InstructionName::Illegal, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::LUI => Instruction::new(InstructionName::Lui, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::AUIPC => Instruction::new(InstructionName::Auipc, instr.rs1, instr.rs2, instr.rd, instr.imm),
-        RiscvInstrName::JAL => Instruction::new(InstructionName::Jal, instr.rs1, instr.rs2, instr.rd, instr.imm),
-        RiscvInstrName::JALR => Instruction::new(InstructionName::Jalr, instr.rs1, instr.rs2, instr.rd, instr.imm),
+        RiscvInstrName::JAL => Instruction::new(InstructionName::Jal, instr.rs1, instr.rs2, instr.rd, instr.imm.wrapping_mul(2)),
+        RiscvInstrName::JALR => Instruction::new(InstructionName::Jalr, instr.rs1, instr.rs2, instr.rd, instr.imm.wrapping_mul(2)),
         RiscvInstrName::ADDI => Instruction::new(InstructionName::Addi, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::SLLI => Instruction::new(InstructionName::Slli, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::SRLI => Instruction::new(InstructionName::Srli, instr.rs1, instr.rs2, instr.rd, instr.imm),
@@ -126,12 +127,12 @@ pub(crate) fn map(instr: &RiscvInstr) -> Instruction {
         RiscvInstrName::XOR => Instruction::new(InstructionName::Xor, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::OR => Instruction::new(InstructionName::Or, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::AND => Instruction::new(InstructionName::And, instr.rs1, instr.rs2, instr.rd, instr.imm),
-        RiscvInstrName::BEQ => Instruction::new(InstructionName::Beq, instr.rs1, instr.rs2, instr.rd, instr.imm),
-        RiscvInstrName::BNE => Instruction::new(InstructionName::Bne, instr.rs1, instr.rs2, instr.rd, instr.imm),
-        RiscvInstrName::BLT => Instruction::new(InstructionName::Blt, instr.rs1, instr.rs2, instr.rd, instr.imm),
-        RiscvInstrName::BGE => Instruction::new(InstructionName::Bge, instr.rs1, instr.rs2, instr.rd, instr.imm),
-        RiscvInstrName::BLTU => Instruction::new(InstructionName::Bltu, instr.rs1, instr.rs2, instr.rd, instr.imm),
-        RiscvInstrName::BGEU => Instruction::new(InstructionName::Bgeu, instr.rs1, instr.rs2, instr.rd, instr.imm),
+        RiscvInstrName::BEQ => Instruction::new(InstructionName::Beq, instr.rs1, instr.rs2, instr.rd, instr.imm.wrapping_mul(2)),
+        RiscvInstrName::BNE => Instruction::new(InstructionName::Bne, instr.rs1, instr.rs2, instr.rd, instr.imm.wrapping_mul(2)),
+        RiscvInstrName::BLT => Instruction::new(InstructionName::Blt, instr.rs1, instr.rs2, instr.rd, instr.imm.wrapping_mul(2)),
+        RiscvInstrName::BGE => Instruction::new(InstructionName::Bge, instr.rs1, instr.rs2, instr.rd, instr.imm.wrapping_mul(2)),
+        RiscvInstrName::BLTU => Instruction::new(InstructionName::Bltu, instr.rs1, instr.rs2, instr.rd, instr.imm.wrapping_mul(2)),
+        RiscvInstrName::BGEU => Instruction::new(InstructionName::Bgeu, instr.rs1, instr.rs2, instr.rd, instr.imm.wrapping_mul(2)),
         RiscvInstrName::LHU => Instruction::new(InstructionName::Lhu, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::LBU => Instruction::new(InstructionName::Lbu, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::LW => Instruction::new(InstructionName::Lw, instr.rs1, instr.rs2, instr.rd, instr.imm),
@@ -140,6 +141,7 @@ pub(crate) fn map(instr: &RiscvInstr) -> Instruction {
         RiscvInstrName::SB => Instruction::new(InstructionName::Sb, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::SH => Instruction::new(InstructionName::Sh, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::SW => Instruction::new(InstructionName::Sw, instr.rs1, instr.rs2, instr.rd, instr.imm),
+        RiscvInstrName::ECALL => Instruction::new(InstructionName::ECall, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::ZIMOP => Instruction::new(InstructionName::Zimop, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::ZICSR_DELEGATION => Instruction::new(InstructionName::ZicsrDelegation, instr.rs1, instr.rs2, instr.rd, instr.imm),
         RiscvInstrName::ZICSR_MARKER_CSR => Instruction::new(InstructionName::ZicsrMarkerCsr, instr.rs1, instr.rs2, instr.rd, instr.imm),

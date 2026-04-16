@@ -1,4 +1,4 @@
-mod riscv;
+pub(crate) mod riscv;
 pub(crate) mod llr;
 
 use std::{fmt::Debug, io::Write, ptr};
@@ -9,9 +9,8 @@ use crate::{load::{RLink, RType, RiscvLoader, SectionId, Symbol, SymbolLocation}
 
 pub fn risc<I: Iterator<Item = u32>>(iter: I) -> () {
     for (i, v) in iter.enumerate() {
+        println!("decode isn {i}");
         riscv::decode(v);
-
-        if i > 200 { break; }
     }
 }
 
@@ -72,8 +71,16 @@ impl<'a> TranspileBase<'a> {
             .map(|(instr, loc)| Symbol::new(instr, loc))
             .collect();
 
-        let (r_link, relocations) = loader.relocations()?;
-        let relocations: Result<Vec<_>, _> = relocations.map(|x| Relocation::decode(loader, x, r_link)).collect();
+        let relocations = match loader.relocations()? {
+            Some((r_link, relocations)) => {
+                let relocations: Result<Vec<_>, _> = relocations.map(|x| Relocation::decode(loader, x, r_link)).collect();
+                relocations
+            },
+            None => Ok(Vec::new())
+        };
+
+        // let (r_link, relocations) = loader.relocations()?;
+        // let relocations: Result<Vec<_>, _> = relocations.map(|x| Relocation::decode(loader, x, r_link)).collect();
 
         let opaque_sections = loader
             .sections()?
@@ -329,10 +336,34 @@ impl<'a> TranspileBase<'a> {
                     v as u32
                 },
                 RelocationSemantics::CallPlt => {
+                    assert!(r.target.section == SectionId::Text);
+
+                    // let instr = &self.instructions[r.offset as usize / 4];
+
+                    assert!(p.name == llr::InstructionName::Auipc);
+
+                    let p_next = unsafe { &mut * ptr::from_mut(&mut bytes[(r.offset + 4) as usize * 2]).cast::<llr::Instruction>() };
+                    let tgt_instr = unsafe { &mut * ptr::from_mut(&mut bytes[(r.target.offset_rel) as usize * 2]).cast::<llr::Instruction>() };
+
+                    println!("CallPlt next {:?}", p_next);
+                    println!("CallPlt tgt {:?}", r.target);
+                    println!("CallPlt tgt i {:?}", tgt_instr);
+
+                    println!("next i imm {}", p_next.imm as i32);
+
                     let v = s_addr as i64 - p_addr as i64;
                     println!("CallPlt {}, 0x{:08x}", v, v);
 
-                    v as u32
+                    let hi = (v + 0x800) >> 12;
+                    let lo = v - (hi << 12);
+
+                    println!("CallPlt hi {}, 0x{:08x}", hi, hi);
+                    println!("CallPlt lo {}, 0x{:08x}", lo, lo);
+
+                    p_next.imm = lo as u32;
+
+
+                    hi as u32
                 },
             };
 

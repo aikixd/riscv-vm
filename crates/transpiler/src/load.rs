@@ -121,10 +121,14 @@ impl RiscvLoader {
     }
 
     /// Spec: https://refspecs.linuxfoundation.org/elf/gabi4+/ch4.reloc.html
-    pub fn relocations(&self) -> Result<(RLink, TypedBytesRead<Elf32_Rela>), String> {
+    pub fn relocations(&self) -> Result<Option<(RLink, TypedBytesRead<Elf32_Rela>)>, String> {
         let elf = self.minimal_parse()?;
 
-        let h_rela_text = elf.section_header_by_name(".rela.text").map_err(|x| x.to_string())?.unwrap();
+        let h_rela_text = elf.section_header_by_name(".rela.text").map_err(|x| x.to_string())?;
+        let h_rela_text = match h_rela_text {
+            Some(x) => x,
+            None => return Ok(None)
+        };
 
         let (bytes, x) = elf.section_data(&h_rela_text).map_err(|x| x.to_string())?;
 
@@ -132,7 +136,7 @@ impl RiscvLoader {
 
         assert!(x.is_none());
 
-        Ok((RLink(h_rela_text.sh_link), r))
+        Ok(Some((RLink(h_rela_text.sh_link), r)))
     }
 
     pub fn instructions<F, I>(&self, decode: F) -> Result<impl Iterator<Item = (I, SymbolLocation)>, String>
@@ -161,9 +165,13 @@ impl RiscvLoader {
             .chunks_exact(4)
             .enumerate()
             .map(move |(i, chunk)| {
+                println!("isn decode {i}");
+
                 // Convert 4 bytes to u32 (little-endian for RISC-V)
                 let word = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 let off = i as u64 * 4;
+
+
                 (decode(word), SymbolLocation {
 
                     offset_rel: off * 4,

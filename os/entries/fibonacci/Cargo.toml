@@ -1,0 +1,13 @@
+[package]
+name = "fibonacci"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+"kernel" = { path = "../../kernel/" }
+
+[profile.release]
+panic = "abort"
+debug = true
+lto = true
+codegen-units = 1

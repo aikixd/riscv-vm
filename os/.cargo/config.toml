@@ -1,0 +1,12 @@
+# Scoped Cargo config for OS crates only (RISC-V build)
+# This file lives under os/ so it won't affect the x86 host project at the repo root.
+
+[build]
+# Default target for builds in the os/ subtree
+target = "riscv32i-unknown-none-elf"
+
+[unstable]
+# Build core/alloc/compiler_builtins along with your binaries (nightly-only)
+build-std = ["core", "alloc", "compiler_builtins"]
+# Provide memcpy/memset/memmove from compiler_builtins
+build-std-features = ["compiler-builtins-mem"]
